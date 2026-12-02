@@ -20,11 +20,11 @@
 
 ## 챗봇 (웹)
 
-1. Workers AI **`@cf/baai/bge-m3`** 질문 임베딩
+1. Workers AI **`@cf/baai/bge-m3`** 질문·조문 임베딩 (PC **Ollama `bge-m3`** 와 같은 BGE-M3 계열, **1024차원** — DB `model` 컬럼 값은 `bge-m3`)
 2. Supabase RPC **`ax.hybrid_regulation_search`** (벡터 + 키워드 RRF)
 3. Workers AI 답변 모델(JSON 답 유무 + 근거 답)
-4. 하루 **20회** (`ax.chat_logs_guard` 트리거)
-5. Worker **IP당 분당 10회** (`web/src/rate-limit.ts`)
+4. 하루 **20회** (`ax.chat_logs_guard` 트리거, **`/api/chat`만** — `/api/eval`, `/api/admin/*`는 제외)
+5. Worker **IP당 분당 10회** (`/api/chat`만)
 
 거절 문구는 PC와 동일:
 
@@ -34,11 +34,24 @@
 기본 답변 모델 (`wrangler.toml` `[vars]`): `@cf/qwen/qwen3-30b-a3b-fp8`  
 비교 후보: `@cf/google/gemma-4-26b-a4b-it` (평가 시 `ANSWER_MODEL` 또는 `/api/eval` body `model`로 지정)
 
+## 임베딩 적재 (배포 후)
+
+- `POST /api/admin/embed-regulations` — `Authorization: Bearer <EVAL_TOKEN>`
+- Workers AI `@cf/baai/bge-m3`로 **아직 벡터가 없는 조문 최대 20건**씩 처리 (멱등)
+- 응답: `{ "done": number, "remaining": number, "model": "bge-m3", "dim": 1024 }`
+- `remaining`이 0이 될 때까지 반복 호출
+
+## Supabase REST
+
+- `createAxClient` (`web/src/supabase.ts`): `db.schema: "ax"` + **`Accept-Profile: ax`**, **`Content-Profile: ax`**
+- 대시보드 **Exposed schemas**에 `ax` 추가 (사용자 작업)
+
 ## 평가 API
 
-- `POST /api/eval` — 헤더 `Authorization: Bearer <EVAL_TOKEN>`
-- 시크릿 이름: **`EVAL_TOKEN`** (대시보드 등록, 값 미커밋)
-- 질문 세트: `web/public/eval-questions.json` (= PC `tests/eval/questions.json`)
+- `GET|POST /api/eval` — `Authorization: Bearer <EVAL_TOKEN>` (하루 20회·IP rate limit **미적용**)
+- 쿼리: `?model=` (후보 예: `@cf/qwen/qwen3-30b-a3b-fp8`, `@cf/google/gemma-4-26b-a4b-it`), `?offset=&limit=` (기본 limit=10, 최대 50), `?answerStage=0|1`
+- 질문 세트: `eval-questions.json` + `eval-holdout.json` (17 홀드아웃) + `eval-oob-six.json` (범위 밖 6)
+- JSON: `summary` (하이브리드·홀드아웃·잘못 거절·범위 밖·응답 중앙값) + `items[]` (질문, 기대, 판정, 인용 조문, responseMs)
 
 ## PC 대비 평가 (레퍼런스 · PC는 저장소 기록)
 
@@ -51,14 +64,14 @@
 | 범위 밖 거절 | 3/6 (PC) | 모델 판정 |
 | 응답 중앙값 | ~11초 | Workers AI·네트워크 의존 |
 
-**임베딩 적재 (2026-12-02 VM):** 로컬 Ollama 없음 → `npm run embed-regulations` **실패** (exit 2). 조문 131건은 `load-regulations`로 Supabase `ax`에 적재 완료. 벡터는 (1) PC에서 Ollama bge-m3 후 `web/scripts/embed-regulations.ts` 재실행, 또는 (2) 배포 후 Workers AI 기반 적재 스크립트 추가.
+**임베딩 적재:** VM Ollama 없음 → 배포 후 **`POST /api/admin/embed-regulations`** 로 적재. (로컬 `web/scripts/embed-regulations.ts`는 PC Ollama bge-m3용 보조 경로.)
 
 ## 테스트 (이 브랜치)
 
 | 묶음 | 건수 | 결과 |
 | --- | --- | --- |
 | PC `npm test` | 48 | 48 pass (ax 마이그레이션을 `web/supabase/`로 분리 후) |
-| 웹 `tests/web.test.ts` | 3 | session, rate limit, shared 키워드 |
+| 웹 `tests/web.test.ts` | 5 | session, rate limit, 키워드, ax 헤더, 1024차원 |
 
 ## 무료 한도·한계
 

@@ -15,10 +15,10 @@ import { getProfile, listChunks } from "./services/data.ts";
 import { listNotifications } from "./services/notifications.ts";
 import { createSessionTokenAsync, clearSessionCookie, readCookie, sessionCookie, verifySessionToken } from "./session.ts";
 import { createAxClient } from "./supabase.ts";
-import { embedQuestion, DEFAULT_ANSWER_CANDIDATES, answerWithWorkersAi } from "./workers-ai.ts";
-import { hybridSearch, SIMILARITY_THRESHOLD } from "./search.ts";
-import { parseOfficeIntent } from "../../shared/chat/intent.ts";
-import { answerFromChunks, NOT_FOUND_ANSWER, OFF_TOPIC_ANSWER } from "../../shared/chat/answer.ts";
+import { DEFAULT_ANSWER_CANDIDATES } from "./workers-ai.ts";
+import { requireEvalToken } from "./eval-auth.ts";
+import { embedRegulationsBatch } from "./embed-admin.ts";
+import { runEvalBatch, type EvalQuestion } from "./eval-run.ts";
 
 const STAFF_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ADMIN_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -209,41 +209,54 @@ app.get("/api/notifications", async (c) => {
   }
 });
 
-app.post("/api/eval", async (c) => {
-  const token = c.req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? c.req.query("token");
-  if (!c.env.EVAL_TOKEN || token !== c.env.EVAL_TOKEN) return json({ error: "forbidden" }, 403);
+async function loadEvalQuestions(c: { env: Env; req: { url: string } }): Promise<EvalQuestion[]> {
+  const base = new URL(c.req.url);
+  const main = (await (await c.env.ASSETS.fetch(new URL("/eval-questions.json", base))).json()) as EvalQuestion[];
+  const hold = (await (await c.env.ASSETS.fetch(new URL("/eval-holdout.json", base))).json()) as EvalQuestion[];
+  const oob = (await (await c.env.ASSETS.fetch(new URL("/eval-oob-six.json", base))).json()) as EvalQuestion[];
+  const merged = [...main, ...hold, ...oob];
+  const seen = new Set<string>();
+  return merged.filter((q) => {
+    if (seen.has(q.id)) return false;
+    seen.add(q.id);
+    return true;
+  });
+}
+
+app.get("/api/eval", async (c) => {
+  if (!requireEvalToken(c)) return json({ error: "forbidden" }, 403);
   const db = createAxClient(c.env);
-  const body = (await c.req.json().catch(() => ({}))) as { model?: string };
-  const model = body.model ?? c.env.ANSWER_MODEL ?? DEFAULT_ANSWER_CANDIDATES[0];
-  const questions = await c.env.ASSETS.fetch(new URL("/eval-questions.json", c.req.url));
-  const list = (await questions.json()) as Array<{ id: string; type: string; q: string; ok: string[] }>;
-  const chunks = await listChunks(db);
-  const rows: Array<Record<string, unknown>> = [];
-  for (const item of list) {
-    const started = Date.now();
-    const route = parseOfficeIntent(item.q).action;
-    if (route !== "none") {
-      rows.push({ id: item.id, type: item.type, route, verdict: "업무 오분류", ms: Date.now() - started });
-      continue;
-    }
-    const vector = await embedQuestion(c.env, item.q);
-    const { draft, searchMode } = await hybridSearch(db, item.q, chunks, vector, c.env.EMBED_MODEL ?? "bge-m3");
-    const cited = draft.citations.map((x) => x.articleNo).slice(0, 3);
-    const rejected = draft.answer === NOT_FOUND_ANSWER || draft.answer === OFF_TOPIC_ANSWER;
-    let verdict = "search";
-    if (item.ok.length === 0) verdict = rejected ? "거절" : "미거절";
-    else if (cited.some((a) => item.ok.includes(a))) verdict = "정답";
-    else verdict = rejected ? "거절" : "오답";
-    let answer = draft.answer;
-    if (draft.citations.length > 0 && !rejected) {
-      const evidence = draft.citations.map((ci) => ci.excerpt ?? "").join("\n");
-      const stage = await answerWithWorkersAi(c.env, model, item.q, evidence);
-      if (stage?.kind === "reject") answer = NOT_FOUND_ANSWER;
-      else if (stage?.kind === "model") answer = stage.text;
-    }
-    rows.push({ id: item.id, type: item.type, searchMode, cited, rejected: answer === NOT_FOUND_ANSWER || answer === OFF_TOPIC_ANSWER, verdict, ms: Date.now() - started, threshold: SIMILARITY_THRESHOLD });
+  const model = c.req.query("model") ?? c.env.ANSWER_MODEL ?? DEFAULT_ANSWER_CANDIDATES[0];
+  const offset = Math.max(0, Number(c.req.query("offset") ?? 0));
+  const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") ?? 10)));
+  const answerStage = (c.req.query("answerStage") ?? "1") !== "0";
+  const all = await loadEvalQuestions(c);
+  const result = await runEvalBatch(c.env, db, all, { model, offset, limit, answerStage });
+  return json(result);
+});
+
+app.post("/api/eval", async (c) => {
+  if (!requireEvalToken(c)) return json({ error: "forbidden" }, 403);
+  const db = createAxClient(c.env);
+  const body = (await c.req.json().catch(() => ({}))) as { model?: string; offset?: number; limit?: number; answerStage?: boolean };
+  const model = c.req.query("model") ?? body.model ?? c.env.ANSWER_MODEL ?? DEFAULT_ANSWER_CANDIDATES[0];
+  const offset = Math.max(0, Number(c.req.query("offset") ?? body.offset ?? 0));
+  const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") ?? body.limit ?? 10)));
+  const answerStage = (c.req.query("answerStage") ?? String(body.answerStage ?? "1")) !== "0";
+  const all = await loadEvalQuestions(c);
+  const result = await runEvalBatch(c.env, db, all, { model, offset, limit, answerStage });
+  return json(result);
+});
+
+app.post("/api/admin/embed-regulations", async (c) => {
+  if (!requireEvalToken(c)) return json({ error: "forbidden" }, 403);
+  const db = createAxClient(c.env);
+  try {
+    const result = await embedRegulationsBatch(c.env, db);
+    return json(result);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "embed failed" }, 500);
   }
-  return json({ model, rows, note: "배포 후 동일 질문 세트 재실행용" });
 });
 
 app.all("*", async (c) => c.env.ASSETS.fetch(c.req.raw));

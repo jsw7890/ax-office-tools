@@ -1,5 +1,5 @@
 import { NOT_FOUND_ANSWER } from "../../shared/chat/answer.ts";
-import { answerIsGrounded, articlesAllowed, normalizeArticleNo } from "../../shared/chat/grounding.ts";
+import { normalizeArticleNo } from "../../shared/chat/grounding.ts";
 import { requiredText } from "../../shared/chat/validate.ts";
 import { mapDbError } from "../../shared/lib/errors.ts";
 import { handleOfficeQuestion } from "./office.ts";
@@ -75,20 +75,18 @@ export async function askQuestion(env: Env, db: AxClient, userId: string, questi
             title: c.docTitle,
           })),
         );
-        const stage = await answerWithWorkersAi(env, answerModel, question, evidence);
+        const allowed = draft.citations.map((c) => c.articleNo);
+        const stage = await answerWithWorkersAi(env, answerModel, question, evidence, allowed);
         if (stage?.kind === "reject") {
           answer = NOT_FOUND_ANSWER;
           suggestHelpdesk = true;
           detail = `답변 모델 ${answerModel} · ${searchLabel}`;
+        } else if (stage?.kind === "discard") {
+          detail = "모델 답이 조문과 맞지 않아 조문만 보여 줍니다";
         } else if (stage?.kind === "model") {
-          const allowed = draft.citations.map((c) => c.articleNo);
-          if (!articlesAllowed(stage.articles, allowed) || !answerIsGrounded(stage.text, evidence)) {
-            detail = "모델 답이 조문과 맞지 않아 조문만 보여 줍니다";
-          } else {
-            answer = stage.text;
-            citations = orderCitations(draft.citations, stage.articles);
-            detail = `답변 모델 ${answerModel} · ${searchLabel}`;
-          }
+          answer = stage.text;
+          citations = orderCitations(draft.citations, stage.articles);
+          detail = `답변 모델 ${answerModel} · ${searchLabel}`;
         }
       } catch (error) {
         if (error instanceof Error && error.message === "AI_QUOTA") {

@@ -1,9 +1,12 @@
+import { answerIsGrounded, articlesAllowed, containsHangulQuantity, normalizeArticleNo } from "../../shared/chat/grounding.ts";
 import type { Env } from "./env.ts";
 
 export const EMBED_MODEL_WORKERS = "@cf/baai/bge-m3";
+export const EMBED_VECTOR_DIM = 1024;
 export const DEFAULT_ANSWER_CANDIDATES = [
   "@cf/qwen/qwen3-30b-a3b-fp8",
   "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
 ] as const;
 
 const ANSWER_TIMEOUT_MS = 30_000;
@@ -18,11 +21,12 @@ export type AnswerStageResult = {
 };
 
 function parseJsonAnswer(raw: string): { answerable?: boolean; articles?: string[]; answer?: string } | null {
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
+  const trimmed = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  const body = start >= 0 ? trimmed.slice(start, end + 1) : trimmed;
   try {
-    return JSON.parse(raw.slice(start, end + 1)) as { answerable?: boolean; articles?: string[]; answer?: string };
+    return JSON.parse(body) as { answerable?: boolean; articles?: string[]; answer?: string };
   } catch {
     return null;
   }
@@ -33,7 +37,8 @@ export async function embedQuestion(env: Env, text: string): Promise<number[] | 
     const result = await env.AI.run(EMBED_MODEL_WORKERS, { text: [text] });
     const data = result as { data?: number[][] };
     const vector = data.data?.[0];
-    return vector && vector.length > 0 ? vector : null;
+    if (!vector || vector.length !== EMBED_VECTOR_DIM) return null;
+    return vector;
   } catch {
     return null;
   }
@@ -44,10 +49,9 @@ export async function answerWithWorkersAi(
   model: string,
   question: string,
   evidence: string,
+  allowedArticles: string[],
 ): Promise<AnswerStageResult | null> {
   const started = Date.now();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ANSWER_TIMEOUT_MS);
   try {
     const response = await env.AI.run(model, {
       messages: [
@@ -60,23 +64,28 @@ export async function answerWithWorkersAi(
       temperature: 0.2,
       max_tokens: 512,
     });
-    clearTimeout(timer);
     const raw =
       typeof response === "string"
         ? response
         : ((response as { response?: string }).response ?? JSON.stringify(response));
     const parsed = parseJsonAnswer(raw);
+    const elapsedMs = Date.now() - started;
     if (!parsed || parsed.answerable !== true) {
-      return { kind: "reject", text: "", articles: [], elapsedMs: Date.now() - started };
+      return { kind: "reject", text: "", articles: [], elapsedMs };
     }
-    const articles = (parsed.articles ?? []).map((a) => String(a));
+    const articles = (parsed.articles ?? []).map((a) => normalizeArticleNo(String(a))).filter(Boolean);
     const text = String(parsed.answer ?? "").trim();
     if (!text || articles.length === 0) {
-      return { kind: "reject", text: "", articles: [], elapsedMs: Date.now() - started };
+      return { kind: "reject", text: "", articles: [], elapsedMs };
     }
-    return { kind: "model", text, articles, elapsedMs: Date.now() - started };
+    if (!articlesAllowed(articles, allowedArticles)) {
+      return { kind: "reject", text: "", articles, elapsedMs };
+    }
+    if (containsHangulQuantity(text) || !answerIsGrounded(text, evidence)) {
+      return { kind: "discard", text: "", articles, elapsedMs };
+    }
+    return { kind: "model", text, articles, elapsedMs };
   } catch (error) {
-    clearTimeout(timer);
     const message = error instanceof Error ? error.message : String(error);
     if (/limit|neuron|quota|rate/i.test(message)) {
       throw new Error("AI_QUOTA");
