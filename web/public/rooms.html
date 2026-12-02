@@ -1,4 +1,25 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>회의실</title><link rel="stylesheet" href="/app.css"/></head><body><div id="root"></div><script src="/app.js"></script><script>
-(async()=>{const p=await ax.me();if(!p)return location.href='/login.html';document.getElementById('root').innerHTML=`${ax.header(p)}<main class="wrap"><h1>회의실</h1><div id="list" class="card"></div></main>`;const rooms=await ax.api('/api/rooms');const date=new Date().toISOString().slice(0,10);const rsv=await ax.api(`/api/reservations?date=${date}`);document.getElementById('list').innerHTML=rooms.map(r=>`<h3>${r.name}</h3><p>${rsv.filter(x=>x.roomId===r.id).map(x=>`${x.title} ${new Date(x.startAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}`).join('<br/>')||'예약 없음'}</p>`).join('');})();
+(async()=>{
+ const p=await ax.me(); if(!p){location.href='/login.html';return;}
+ const root=document.getElementById('root');
+ root.innerHTML='<div>'+ax.header(p)+'<main class="wrap"><h1>회의실</h1><p>날짜를 고르고, 빈 시간에 예약하세요. 운영 시간은 09:00~18:00입니다.</p><label>날짜 <input id="date" type="date"></label><div id="list"></div><p id="notice" class="notice"></p></main></div>';
+ const dateEl=document.getElementById('date'), listEl=document.getElementById('list'), notice=document.getElementById('notice');
+ const pad=n=>String(n).padStart(2,'0');
+ const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
+ dateEl.value=today();
+ const times=[]; for(let h=9;h<=17;h++){for(let m=0;m<60;m+=30){if(h===17&&m===30)times.push('17:30');else if(h<17||m===0)times.push(pad(h)+':'+pad(m));}} times.push('18:00');
+ const esc=s=>String(s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\\"':'&quot;'}[c]));
+ const load=async()=>{
+  notice.textContent=''; const [rooms,rsv]=await Promise.all([ax.api('/api/rooms'),ax.api('/api/reservations?date='+dateEl.value)]);
+  listEl.innerHTML=rooms.filter(r=>r.active!==false).map(r=>{
+   const rows=rsv.filter(x=>x.roomId===r.id); const opts=times.map(t=>'<option value="'+t+'">'+t+'</option>').join('');
+   const endOpts=times.slice(1).map(t=>'<option value="'+t+'">'+t+'</option>').join('');
+   const booked=rows.map(x=>'<li>'+esc(x.title)+' · '+new Date(x.startAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+'~'+new Date(x.endAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' ('+esc(x.reserverName)+')</li>').join('')||'<li>예약 없음</li>';
+   return '<section class="card room-card"><h2>'+esc(r.name)+'</h2><ul>'+booked+'</ul><form data-room="'+r.id+'"><label>제목 <input name="title" required maxlength="80" placeholder="회의 제목"></label><label>시작 <select name="start">'+opts+'</select></label><label>종료 <select name="end">'+endOpts+'</select></label><button type="submit">예약</button></form></section>';
+  }).join('');
+  listEl.querySelectorAll('form[data-room]').forEach(form=>form.addEventListener('submit',async e=>{e.preventDefault(); const fd=new FormData(form); const start=String(fd.get('start')), end=String(fd.get('end')); if(end<=start){notice.textContent='종료 시간은 시작 시간보다 늦어야 합니다.';return;} try{await ax.api('/api/reservations',{method:'POST',body:JSON.stringify({roomId:form.dataset.room,title:fd.get('title'),startAt:dateEl.value+'T'+start+':00+09:00',endAt:dateEl.value+'T'+end+':00+09:00'})}); await load(); notice.textContent='예약했습니다.';}catch(err){notice.textContent=err.message||'예약하지 못했습니다.';}}));
+ };
+ dateEl.addEventListener('change',load); await load();
+})();
 </script></body></html>
