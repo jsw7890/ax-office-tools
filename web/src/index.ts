@@ -18,6 +18,7 @@ import { createAxClient } from "./supabase.ts";
 import { DEFAULT_ANSWER_CANDIDATES } from "./workers-ai.ts";
 import { requireEvalToken } from "./eval-auth.ts";
 import { embedRegulationsBatch } from "./embed-admin.ts";
+import { EmbedBatchError } from "./workers-embed.ts";
 import { runEvalBatch, type EvalQuestion } from "./eval-run.ts";
 
 const STAFF_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -255,7 +256,19 @@ app.post("/api/admin/embed-regulations", async (c) => {
     const result = await embedRegulationsBatch(c.env, db);
     return json(result);
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : "embed failed" }, 500);
+    if (error instanceof EmbedBatchError) {
+      return json(
+        {
+          error: "embed failed",
+          stage: error.stage,
+          message: error.message,
+          detail: error.detail,
+        },
+        500,
+      );
+    }
+  const message = error instanceof Error ? error.message.slice(0, 300) : "embed failed";
+  return json({ error: "embed failed", stage: "unknown", message, detail: {} }, 500);
   }
 });
 

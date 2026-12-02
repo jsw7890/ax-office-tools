@@ -1,8 +1,9 @@
 import { answerIsGrounded, articlesAllowed, containsHangulQuantity, normalizeArticleNo } from "../../shared/chat/grounding.ts";
 import type { Env } from "./env.ts";
 
-export const EMBED_MODEL_WORKERS = "@cf/baai/bge-m3";
-export const EMBED_VECTOR_DIM = 1024;
+import { embedTextsWorkers, EMBED_VECTOR_DIM } from "./workers-embed.ts";
+
+export { EMBED_MODEL_WORKERS, EMBED_VECTOR_DIM } from "./workers-embed.ts";
 export const DEFAULT_ANSWER_CANDIDATES = [
   "@cf/qwen/qwen3-30b-a3b-fp8",
   "@cf/google/gemma-4-26b-a4b-it",
@@ -34,11 +35,8 @@ function parseJsonAnswer(raw: string): { answerable?: boolean; articles?: string
 
 export async function embedQuestion(env: Env, text: string): Promise<number[] | null> {
   try {
-    const result = await env.AI.run(EMBED_MODEL_WORKERS, { text: [text] });
-    const data = result as { data?: number[][] };
-    const vector = data.data?.[0];
-    if (!vector || vector.length !== EMBED_VECTOR_DIM) return null;
-    return vector;
+    const vectors = await embedTextsWorkers(env, [text]);
+    return vectors[0] ?? null;
   } catch {
     return null;
   }

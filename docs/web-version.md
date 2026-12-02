@@ -38,7 +38,9 @@
 
 - `POST /api/admin/embed-regulations` — `Authorization: Bearer <EVAL_TOKEN>`
 - Workers AI `@cf/baai/bge-m3`로 **아직 벡터가 없는 조문 최대 20건**씩 처리 (멱등)
-- 응답: `{ "done": number, "remaining": number, "model": "bge-m3", "dim": 1024 }`
+- 응답 성공: `{ "done", "remaining", "model", "dim" }`
+- 응답 실패(500): `{ "error", "stage", "message", "detail" }` — stage: `list_embedded` | `list_chunks` | `workers_ai` | `insert`
+- 한 요청 **조문 8건**까지 (Worker 하위요청 한도), part는 **12개씩** Workers AI 배치·**insert 1회**로 묶음
 - `remaining`이 0이 될 때까지 반복 호출
 
 ## Supabase REST
