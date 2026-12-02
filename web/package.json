@@ -1,0 +1,26 @@
+{
+  "name": "ax-office-tools-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "wrangler deploy --dry-run",
+    "test:unit": "node --import tsx --test ../tests/web.test.ts",
+    "load-regulations": "tsx scripts/load-regulations.ts",
+    "embed-regulations": "tsx scripts/embed-regulations.ts",
+    "apply-migration": "tsx scripts/apply-migration.ts",
+    "eval": "tsx scripts/eval-web.ts"
+  },
+  "dependencies": {
+    "hono": "^4.9.8",
+    "@supabase/supabase-js": "^2.57.4"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "pg": "^8.16.3",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.2",
+    "wrangler": "^4.39.0"
+  }
+}

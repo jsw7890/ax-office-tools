@@ -1,0 +1,16 @@
+name = "ax-office-tools"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[ai]
+binding = "AI"
+
+[vars]
+SUPABASE_URL = "https://zcumubbyxaovoxzndkoq.supabase.co" # pragma: allowlist secret
+EMBED_MODEL = "bge-m3"
+ANSWER_MODEL = "@cf/qwen/qwen3-30b-a3b-fp8"
+
+[assets]
+directory = "public"
+binding = "ASSETS"

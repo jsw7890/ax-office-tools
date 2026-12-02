@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>IT helpdesk</title><link rel="stylesheet" href="/app.css"/></head><body><div id="root"></div><script src="/app.js"></script><script>
+(async()=>{const p=await ax.me();if(!p)return location.href='/login.html';document.getElementById('root').innerHTML=`${ax.header(p)}<main class="wrap"><h1>IT helpdesk</h1><a class="btn" href="/helpdesk-new.html">문의 등록</a><div id="list" class="card"></div></main>`;const t=await ax.api('/api/tickets');document.getElementById('list').innerHTML=t.map(x=>`<p><a href="/ticket.html?id=${x.id}">${x.title}</a> · ${x.status}</p>`).join('')||'문의 없음';})();
+</script></body></html>

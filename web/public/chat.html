@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>규정 챗봇</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div id="root"></div>
+  <script src="/app.js"></script>
+  <script>
+    async function main() {
+      const profile = await ax.me();
+      if (!profile) return (location.href = "/login.html");
+      document.getElementById("root").innerHTML = `${ax.header(profile)}<main class="wrap"><h1>규정 챗봇</h1><p class="note">공개 자료 기반 샘플이며 실제 회사 규정이 아닙니다. 법률 자문이 아닌 참고용입니다. 고객·개인정보는 입력하지 마세요.</p><p class="note" id="status"></p><textarea id="q" rows="4" style="width:100%"></textarea><button id="send">질문하기</button><div class="card" id="answer"></div></main>`;
+      const status = await ax.api("/api/chat/status");
+      document.getElementById("status").textContent = `${status.detail}`;
+      document.getElementById("send").onclick = async () => {
+        try {
+          const out = await ax.api("/api/chat", { method: "POST", body: JSON.stringify({ question: document.getElementById("q").value }) });
+          document.getElementById("answer").innerHTML = `<p>${out.answer}</p>${(out.pendingActions||[]).map(p => `<p>${p.summary}</p><button data-p='${JSON.stringify(p.payload)}' class="confirm">확인</button>`).join("")}`;
+          document.querySelectorAll(".confirm").forEach(btn => btn.onclick = async () => {
+            btn.disabled = true;
+            const p = JSON.parse(btn.dataset.p);
+            if (p.roomId) await ax.api("/api/reservations", { method: "POST", body: JSON.stringify(p) });
+            else if (p.reservationId) await ax.api(`/api/reservations/${p.reservationId}`, { method: "DELETE" });
+            else await ax.api("/api/tickets", { method: "POST", body: JSON.stringify(p) });
+          });
+        } catch (e) {
+          document.getElementById("answer").innerHTML = `<p class="error">${e.message}</p>`;
+        }
+      };
+    }
+    main();
+  </script>
+</body>
+</html>

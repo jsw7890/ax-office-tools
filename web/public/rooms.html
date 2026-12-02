@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>회의실</title><link rel="stylesheet" href="/app.css"/></head><body><div id="root"></div><script src="/app.js"></script><script>
+(async()=>{const p=await ax.me();if(!p)return location.href='/login.html';document.getElementById('root').innerHTML=`${ax.header(p)}<main class="wrap"><h1>회의실</h1><div id="list" class="card"></div></main>`;const rooms=await ax.api('/api/rooms');const date=new Date().toISOString().slice(0,10);const rsv=await ax.api(`/api/reservations?date=${date}`);document.getElementById('list').innerHTML=rooms.map(r=>`<h3>${r.name}</h3><p>${rsv.filter(x=>x.roomId===r.id).map(x=>`${x.title} ${new Date(x.startAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}`).join('<br/>')||'예약 없음'}</p>`).join('');})();
+</script></body></html>

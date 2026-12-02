@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>회의실 관리</title><link rel="stylesheet" href="/app.css"/></head><body><div id="root"></div><script src="/app.js"></script><script>
+(async()=>{const p=await ax.me();if(!p||p.role!=='admin')return location.href='/login.html';document.getElementById('root').innerHTML=`${ax.header(p)}<main class="wrap"><h1>회의실 관리</h1><div id="list" class="card"></div></main>`;const rooms=await ax.api('/api/rooms');document.getElementById('list').innerHTML=rooms.map(r=>`<p>${r.name} · ${r.capacity}명 · ${r.location}</p>`).join('');})();
+</script></body></html>
