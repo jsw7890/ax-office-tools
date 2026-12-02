@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "test:web": "node --import tsx --test --test-concurrency=1 tests/web.test.ts",
     "load-regulations": "tsx scripts/load-regulations.ts",
     "embed-regulations": "tsx scripts/embed-regulations.ts",
     "eval": "tsx scripts/eval-chat.ts"

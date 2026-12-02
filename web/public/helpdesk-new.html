@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>문의 등록</title><link rel="stylesheet" href="/app.css"/></head><body class="wrap"><h1>문의 등록</h1><select id="category"><option value="pc">PC</option><option value="account">계정</option><option value="printer_network">프린터·네트워크</option><option value="etc">기타</option></select><input id="title" placeholder="제목" style="width:100%"/><textarea id="description" rows="5" style="width:100%"></textarea><button id="save">등록</button><p class="error" id="err"></p><script src="/app.js"></script><script>
+document.getElementById('save').onclick=async()=>{try{await ax.api('/api/tickets',{method:'POST',body:JSON.stringify({category:category.value,title:title.value,description:description.value,urgency:'normal'})});location.href='/helpdesk.html';}catch(e){err.textContent=e.message;}};
+</script></body></html>

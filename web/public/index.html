@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>직원용 샘플 도구</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div id="root"></div>
+  <script src="/app.js"></script>
+  <script>
+    (async () => {
+      const profile = await ax.me();
+      document.getElementById("root").innerHTML = `${ax.header(profile)}<main class="wrap"><h1>직원용 샘플 도구</h1><div class="card"><a href="/rooms.html">회의실</a></div><div class="card"><a href="/helpdesk.html">IT helpdesk</a></div><div class="card"><a href="/chat.html">규정 챗봇</a></div></main>`;
+    })();
+  </script>
+</body>
+</html>

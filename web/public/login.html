@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>로그인</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div class="wrap">
+    <h1>샘플 계정으로 들어가기</h1>
+    <p class="note">비밀번호 없이 샘플 계정으로 로그인합니다.</p>
+    <button id="staff">직원 김민지로 로그인</button>
+    <button id="admin">관리자 박관리로 로그인</button>
+    <p class="error" id="err"></p>
+  </div>
+  <script src="/app.js"></script>
+  <script>
+    async function login(email) {
+      try {
+        await ax.api("/api/auth/login", { method: "POST", body: JSON.stringify({ email }) });
+        location.href = email.includes("admin") ? "/admin-tickets.html" : "/rooms.html";
+      } catch (e) {
+        document.getElementById("err").textContent = e.message;
+      }
+    }
+    document.getElementById("staff").onclick = () => login("staff@example.com");
+    document.getElementById("admin").onclick = () => login("admin@example.com");
+  </script>
+</body>
+</html>

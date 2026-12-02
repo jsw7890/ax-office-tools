@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>내 예약</title><link rel="stylesheet" href="/app.css"/></head><body><div id="root"></div><script src="/app.js"></script><script>
+(async()=>{const p=await ax.me();if(!p)return location.href='/login.html';document.getElementById('root').innerHTML=`${ax.header(p)}<main class="wrap"><h1>내 예약</h1><div id="list" class="card"></div></main>`;const rows=await ax.api('/api/reservations?mine=1');document.getElementById('list').innerHTML=rows.filter(r=>r.status==='active').map(r=>`<p>${r.title} <button data-id="${r.id}">취소</button></p>`).join('')||'예약 없음';document.querySelectorAll('button[data-id]').forEach(b=>b.onclick=async()=>{await ax.api(`/api/reservations/${b.dataset.id}`,{method:'DELETE'});location.reload();});})();
+</script></body></html>
