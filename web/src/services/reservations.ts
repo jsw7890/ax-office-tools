@@ -1,5 +1,6 @@
 import { AppError, mapDbError } from "../../../shared/lib/errors.ts";
 import { requiredBoolean, requiredDate, requiredInstant, requiredInt, requiredText, requiredUuid } from "../../../shared/chat/validate.ts";
+import { seoulParts } from "../../../shared/lib/time.ts";
 import type { AxClient } from "../supabase.ts";
 
 export type Room = { id: string; name: string; capacity: number; location: string; active: boolean };
@@ -105,6 +106,14 @@ export async function createReservation(
   const title = requiredText(input.title ?? "회의", 80, "제목");
   const startAt = requiredInstant(input.startAt);
   const endAt = requiredInstant(input.endAt);
+  /* DB 규칙에 걸리기 전에 사유를 먼저 알려 준다 */
+  const s = seoulParts(startAt);
+  const e = seoulParts(endAt);
+  if (new Date(endAt).getTime() <= new Date(startAt).getTime()) throw new AppError(400, "끝나는 시간이 시작보다 뒤여야 합니다.", "range");
+  if (new Date(startAt).getTime() < Date.now()) throw new AppError(400, "지난 시간은 예약할 수 없습니다. 지금 이후 시간으로 골라 주세요.", "past");
+  if (s.date !== e.date) throw new AppError(400, "예약은 같은 날 안에서만 할 수 있습니다.", "same_day");
+  if (s.minutes < 9 * 60 || e.minutes > 18 * 60) throw new AppError(400, "운영 시간(09:00–18:00) 밖에는 예약할 수 없습니다.", "hours");
+  if (s.minutes % 30 !== 0 || e.minutes % 30 !== 0) throw new AppError(400, "30분 단위로만 예약할 수 있습니다.", "slot");
   return run(async () => {
     const { data, error } = await db
       .from("reservations")
@@ -133,5 +142,17 @@ export async function cancelReservation(db: AxClient, userId: string, role: stri
     const { data, error } = await query.select("id");
     if (error) throw error;
     if (!data?.length) throw new AppError(403, "예약을 취소할 수 없습니다.", "forbidden");
+  });
+}
+export async function listAllReservations(db: AxClient, role: string): Promise<Reservation[]> {
+  if (role !== "admin") throw new AppError(403, "관리자만 볼 수 있습니다.", "forbidden");
+  return run(async () => {
+    const { data, error } = await db
+      .from("reservations")
+      .select("id,room_id,user_id,title,start_at,end_at,status, profiles!reservations_user_id_fkey(name)")
+      .order("start_at", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+    return mapReservations(data ?? []);
   });
 }
