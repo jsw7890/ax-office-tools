@@ -6,6 +6,7 @@ import { checkIpRate } from "./rate-limit.ts";
 import {
   cancelReservation,
   createReservation,
+  listAllReservations,
   listReservations,
   listRooms,
   saveRoom,
@@ -102,6 +103,15 @@ app.get("/api/reservations", async (c) => {
     const date = c.req.query("date");
     const mine = c.req.query("mine") === "1";
     return json(await listReservations(db, userId, date, mine));
+  } catch (error) {
+    return errorResponse(error);
+  }
+});
+
+app.get("/api/admin/reservations", async (c) => {
+  try {
+    const { db, profile } = await requireUser(c);
+    return json(await listAllReservations(db, profile.role));
   } catch (error) {
     return errorResponse(error);
   }
