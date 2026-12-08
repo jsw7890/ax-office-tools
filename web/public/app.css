@@ -11,4 +11,13 @@ button.secondary { background: #5f6368; }
 @media (max-width: 390px) {
   header { flex-direction: column; align-items: flex-start; }
   nav a { display: inline-block; margin: 4px 8px 4px 0; }
-}
+}.demo-badge { background: #fff4d6; color: #6b4a00; border-bottom: 1px solid #f0d58a; text-align: center; font-size: 0.85rem; padding: 6px 12px; }
+.cite-list { display: grid; gap: 8px; margin-top: 10px; }
+.cite { border: 1px solid #dde1e6; border-left: 4px solid #0b57d0; border-radius: 8px; padding: 8px 10px; background: #f8faff; font-size: 0.9rem; }
+.cite b { display: block; }
+.cite small { color: #555; }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; background: #e8eefc; color: #0b3d91; }
+.chip.done { background: #e3f4e8; color: #11643a; }
+.chip.cancelled { background: #eee; color: #555; }
+table.tbl { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+table.tbl th, table.tbl td { border-bottom: 1px solid #e6e8ec; padding: 6px 4px; text-align: left; }
