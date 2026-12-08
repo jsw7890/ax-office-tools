@@ -12,13 +12,18 @@ export class AppError extends Error {
 
 export function mapDbError(error: unknown): AppError {
   if (error instanceof AppError) return error;
-  const message = error instanceof Error ? error.message : "";
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "object" && error && "message" in error
+        ? String((error as { message?: unknown }).message ?? "")
+        : "";
   const code =
     typeof error === "object" && error && "code" in error
       ? String((error as { code?: string }).code ?? "")
       : "";
 
-  if (code === "23P01" || message.includes("reservations_no_overlap")) {
+  if (code === "23P01" || message.includes("reservations_no_overlap") || message.includes("exclusion constraint")) {
     return new AppError(409, "이미 예약된 시간입니다.", "overlap");
   }
   if (message.includes("past time")) {
