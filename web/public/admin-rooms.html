@@ -1,4 +1,24 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>회의실 관리</title><link rel="stylesheet" href="/app.css"/></head><body><div id="root"></div><script src="/app.js"></script><script>
-(async()=>{const p=await ax.me();if(!p||p.role!=='admin')return location.href='/login.html';document.getElementById('root').innerHTML=`${ax.header(p)}<main class="wrap"><h1>회의실 관리</h1><div id="list" class="card"></div></main>`;const rooms=await ax.api('/api/rooms');document.getElementById('list').innerHTML=rooms.map(r=>`<p>${r.name} · ${r.capacity}명 · ${r.location}</p>`).join('');})();
+(async()=>{
+ const p=await ax.me(); if(!p||p.role!=='admin') return location.href='/login.html';
+ document.getElementById('root').innerHTML=ax.header(p)+'<main class="wrap"><h1>회의실 관리</h1><div id="list" class="card"></div><h2>예약 현황</h2><p class="note">전체 예약을 최근 시작 시각 순으로 보여 줍니다. 진행 예정 예약은 여기서 취소할 수 있습니다.</p><p id="notice" class="notice"></p><div id="rsv" class="card">불러오는 중…</div></main>';
+ const rooms=await ax.api('/api/rooms');
+ document.getElementById('list').innerHTML=rooms.map(r=>'<p>'+ax.esc(r.name)+' · '+r.capacity+'명 · '+ax.esc(r.location)+'</p>').join('');
+ const name=Object.fromEntries(rooms.map(r=>[r.id,r.name]));
+ const fmt=iso=>new Date(iso).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+ const load=async()=>{
+  const rows=await ax.api('/api/admin/reservations');
+  const now=Date.now();
+  document.getElementById('rsv').innerHTML=rows.length?'<table class="tbl"><thead><tr><th>회의실</th><th>시간</th><th>제목</th><th>예약자</th><th>상태</th><th></th></tr></thead><tbody>'+rows.map(r=>{
+   const active=r.status==='active', upcoming=new Date(r.endAt).getTime()>now;
+   return '<tr><td>'+ax.esc(name[r.roomId]||'회의실')+'</td><td>'+fmt(r.startAt)+' ~ '+fmt(r.endAt).split(' ').slice(-1)+'</td><td>'+ax.esc(r.title)+'</td><td>'+ax.esc(r.reserverName)+'</td><td><span class="chip '+(active?'':'cancelled')+'">'+(active?(upcoming?'예약':'종료'):'취소됨')+'</span></td><td>'+(active&&upcoming?'<button data-id="'+r.id+'" class="secondary">취소</button>':'')+'</td></tr>';
+  }).join('')+'</tbody></table>':'예약이 없습니다.';
+  document.querySelectorAll('button[data-id]').forEach(b=>b.onclick=async()=>{
+   if(!confirm('이 예약을 취소할까요?'))return; b.disabled=true;
+   try{await ax.api('/api/reservations/'+b.dataset.id,{method:'DELETE'});document.getElementById('notice').textContent='예약을 취소했습니다.';await load();}catch(e){document.getElementById('notice').textContent=e.message;b.disabled=false;}
+  });
+ };
+ await load();
+})();
 </script></body></html>
