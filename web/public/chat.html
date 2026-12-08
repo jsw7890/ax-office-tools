@@ -19,13 +19,20 @@
       document.getElementById("send").onclick = async () => {
         try {
           const out = await ax.api("/api/chat", { method: "POST", body: JSON.stringify({ question: document.getElementById("q").value }) });
-          document.getElementById("answer").innerHTML = `<p>${out.answer}</p>${(out.pendingActions||[]).map(p => `<p>${p.summary}</p><button data-p='${JSON.stringify(p.payload)}' class="confirm">확인</button>`).join("")}`;
+          const cites = (out.citations || []).map(c => `<div class="cite"><b>${ax.esc(c.docTitle)} ${ax.esc(c.articleNo)}${c.heading ? ' (' + ax.esc(c.heading) + ')' : ''}</b>${c.excerpt ? '<span>' + ax.esc(String(c.excerpt).slice(0, 160)) + (String(c.excerpt).length > 160 ? '…' : '') + '</span>' : ''}<small>${c.baseDate ? '기준일 ' + ax.esc(c.baseDate) + ' · ' : ''}${c.sourceUrl ? '<a href="' + ax.esc(c.sourceUrl) + '" target="_blank" rel="noopener">원문 보기</a>' : ''}</small></div>`).join("");
+          document.getElementById("answer").innerHTML = `<p style="white-space:pre-wrap">${ax.esc(out.answer)}</p>${cites ? '<h3>근거 문서·조문</h3><div class="cite-list">' + cites + '</div>' : ''}${(out.pendingActions||[]).map(p => `<p>${ax.esc(p.summary)}</p><button data-p='${ax.esc(JSON.stringify(p.payload))}' class="confirm">확인</button> <span class="error"></span>`).join("")}`;
           document.querySelectorAll(".confirm").forEach(btn => btn.onclick = async () => {
             btn.disabled = true;
-            const p = JSON.parse(btn.dataset.p);
-            if (p.roomId) await ax.api("/api/reservations", { method: "POST", body: JSON.stringify(p) });
-            else if (p.reservationId) await ax.api(`/api/reservations/${p.reservationId}`, { method: "DELETE" });
-            else await ax.api("/api/tickets", { method: "POST", body: JSON.stringify(p) });
+            const msg = btn.nextElementSibling;
+            try {
+              const p = JSON.parse(btn.dataset.p);
+              if (p.roomId) await ax.api("/api/reservations", { method: "POST", body: JSON.stringify(p) });
+              else if (p.reservationId) await ax.api(`/api/reservations/${p.reservationId}`, { method: "DELETE" });
+              else await ax.api("/api/tickets", { method: "POST", body: JSON.stringify(p) });
+              msg.className = "note"; msg.textContent = "처리했습니다.";
+            } catch (e) {
+              btn.disabled = false; msg.className = "error"; msg.textContent = e.message || "처리하지 못했습니다.";
+            }
           });
         } catch (e) {
           document.getElementById("answer").innerHTML = `<p class="error">${e.message}</p>`;
