@@ -19,7 +19,7 @@
       document.getElementById("send").onclick = async () => {
         try {
           const out = await ax.api("/api/chat", { method: "POST", body: JSON.stringify({ question: document.getElementById("q").value }) });
-          const cites = (out.citations || []).map(c => `<div class="cite"><b>${ax.esc(c.docTitle)} ${ax.esc(c.articleNo)}${c.heading ? ' (' + ax.esc(c.heading) + ')' : ''}</b>${c.excerpt ? '<span>' + ax.esc(String(c.excerpt).slice(0, 160)) + (String(c.excerpt).length > 160 ? '…' : '') + '</span>' : ''}<small>${c.baseDate ? '기준일 ' + ax.esc(c.baseDate) + ' · ' : ''}${c.sourceUrl ? '<a href="' + ax.esc(c.sourceUrl) + '" target="_blank" rel="noopener">원문 보기</a>' : ''}</small></div>`).join("");
+          const cites = /^규정에서 확인되지 않습니다/.test(out.answer || '') ? '' : (out.citations || []).map(c => `<div class="cite"><b>${ax.esc(c.docTitle)} ${ax.esc(c.articleNo)}${c.heading ? ' (' + ax.esc(c.heading) + ')' : ''}</b>${c.excerpt ? '<span>' + ax.esc(String(c.excerpt).slice(0, 160)) + (String(c.excerpt).length > 160 ? '…' : '') + '</span>' : ''}<small>${c.baseDate ? '기준일 ' + ax.esc(c.baseDate) + ' · ' : ''}${c.sourceUrl ? '<a href="' + ax.esc(c.sourceUrl) + '" target="_blank" rel="noopener">원문 보기</a>' : ''}</small></div>`).join("");
           document.getElementById("answer").innerHTML = `<p style="white-space:pre-wrap">${ax.esc(out.answer)}</p>${cites ? '<h3>근거 문서·조문</h3><div class="cite-list">' + cites + '</div>' : ''}${(out.pendingActions||[]).map(p => `<p>${ax.esc(p.summary)}</p><button data-p='${ax.esc(JSON.stringify(p.payload))}' class="confirm">확인</button> <span class="error"></span>`).join("")}`;
           document.querySelectorAll(".confirm").forEach(btn => btn.onclick = async () => {
             btn.disabled = true;
