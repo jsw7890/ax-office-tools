@@ -41,9 +41,9 @@ function hoursWarning(date: string, startMinutes: number, endMinutes: number): s
   const now = new Date();
   const today = seoulToday();
   const { minutes: nowMin } = seoulParts(now);
-  if (date === today && startMinutes < nowMin) return "지난 시간입니다. 확인을 눌러도 저장이 거절될 수 있습니다.";
+  if (date === today && startMinutes < nowMin) return "지난 시간은 예약할 수 없습니다. 지금 이후 시간으로 다시 말해 주세요.";
   if (startMinutes < 9 * 60 || endMinutes > 18 * 60) {
-    return "운영 시간은 09:00–18:00입니다. 확인을 눌러도 저장이 거절될 수 있습니다.";
+    return "운영 시간(09:00–18:00) 밖에는 예약할 수 없습니다. 운영 시간 안으로 다시 말해 주세요.";
   }
   return null;
 }
@@ -164,6 +164,8 @@ async function runAction(
         pendingActions: [],
       };
     }
+    const warn0 = hoursWarning(intent.date, startMinutes, endMinutes);
+    if (warn0) return { answer: warn0, pendingActions: [] };
     const title = intent.title ?? "예약";
     const who = people ? ` · ${people}명` : "";
     const warn = hoursWarning(intent.date, startMinutes, endMinutes);
