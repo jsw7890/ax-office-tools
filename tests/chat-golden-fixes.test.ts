@@ -67,6 +67,24 @@ describe("골든셋 R7 조문에 없는 문장 금지", () => {
     assert.ok(!out.text.includes("점심시간은 이 휴게시간에 포함"));
     assert.ok(out.text.includes("30분 이상"));
   });
+  test("조문이 직접 쓰는 '~로 본다' 문장은 남긴다(QA 1차 지적)", () => {
+    const cases: Array<[string, string]> = [
+      ["제27조", "해고 사유와 시기를 서면으로 알렸다면 통지를 한 것으로 봅니다."],
+      ["제50조", "작업을 위해 지휘·감독 아래 있는 대기시간도 근로시간으로 봅니다."],
+      ["제60조", "업무상 다쳐서 쉰 기간은 출근한 것으로 봅니다."],
+    ];
+    for (const [no, sentence] of cases) {
+      assert.equal(dropUnsupportedSentences(sentence, byArticle(no).content).dropped.length, 0, no);
+    }
+  });
+  test("질문 상황에 조문을 적용한 '해당합니다' 문장은 지우지 않는다", () => {
+    const out = dropUnsupportedSentences("오후 10시부터 다음 날 오전 6시 사이 근무는 야간근로에 해당합니다. 이때 통상임금의 100분의 50 이상을 더 받아요.", byArticle("제56조").content);
+    assert.equal(out.dropped.length, 0);
+  });
+  test("지운 문장이 없으면 줄바꿈 모양을 그대로 둔다", () => {
+    const text = "4시간이면 30분 이상 쉬어야 해요.\n8시간이면 1시간 이상이에요.";
+    assert.equal(dropUnsupportedSentences(text, byArticle("제54조").content).text, text);
+  });
   test("조문에 같은 말이 있으면 남긴다", () => {
     const out = dropUnsupportedSentences("평균임금의 100분의 70에 해당하는 금액이 통상임금을 넘으면 통상임금을 줄 수 있습니다.", byArticle("제46조").content);
     assert.equal(out.dropped.length, 0);
@@ -107,8 +125,8 @@ describe("답변 모델 단계", () => {
 });
 
 // askQuestion 전체 경로: 모델 답이 근거 검사에서 떨어지면 원문 덤프 대신 한 줄 안내 + 대표 조문 하나
-function fakeDb(saved: { answer?: string; cited?: string[] }) {
-  const rows = [byArticle("제56조"), byArticle("제70조"), byArticle("제43조")];
+function fakeDb(saved: { answer?: string; cited?: string[] }, order = ["제56조", "제70조", "제43조"]) {
+  const rows = order.map(byArticle);
   const chain = (result: unknown) => {
     const obj: Record<string, unknown> = {};
     for (const key of ["select", "eq", "order", "maybeSingle", "single"]) obj[key] = () => obj;
@@ -138,6 +156,14 @@ function fakeDb(saved: { answer?: string; cited?: string[] }) {
   } as never;
 }
 
+describe("허용 안 된 조문 검사가 문장 지우기보다 먼저", () => {
+  test("허용 안 된 조문을 대면 문장이 다 지워져도 거절(reject)한다(QA 1차 지적)", async () => {
+    const { env } = fakeAiEnv({ answerable: true, articles: ["제99조"], answer: "출산휴가는 일반적으로 남녀 모두 받습니다." });
+    const stage = await answerWithWorkersAi(env, "m", "남자도 출산휴가 받을 수 있어?", byArticle("제74조").content, ["제74조"]);
+    assert.equal(stage?.kind, "reject");
+  });
+});
+
 describe("askQuestion 요약 실패 경로", () => {
   test("근거 검사 탈락 시 조문 원문 덤프 대신 한 줄 안내와 대표 조문 하나만 보여 준다", async () => {
     const saved: { answer?: string; cited?: string[] } = {};
@@ -156,5 +182,21 @@ describe("askQuestion 요약 실패 경로", () => {
     assert.match(out.answer, /^요약을 만들지 못했어요/);
     assert.ok(!out.answer.includes("통상임금의 100분의 50"));
     assert.equal(saved.answer, out.answer);
+  });
+  test("요약 실패 안내에 남기는 조문은 모델이 고른 조문이다(QA 1차 지적)", async () => {
+    const saved: { answer?: string; cited?: string[] } = {};
+    const env = {
+      AI: {
+        run: async (model: string) => {
+          if (model.includes("bge")) return { data: [new Array(1024).fill(0.01)], shape: [1, 1024] };
+          return { response: JSON.stringify({ answerable: true, articles: ["제56조"], answer: "야간에는 99% 더 받아요." }) };
+        },
+      },
+    } as never;
+    const out = await askQuestion(env, fakeDb(saved, ["제43조", "제56조", "제70조"]), "u", "밤 10시 넘어서 일하면 돈을 더 받아?");
+    assert.equal(out.citations.length, 1);
+    assert.match(out.answer, /^요약을 만들지 못했어요/);
+    assert.equal(out.llm.searchMode, "hybrid");
+    assert.equal(out.citations[0].articleNo, "제56조");
   });
 });

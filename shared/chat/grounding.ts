@@ -48,9 +48,9 @@ export function articlesAllowed(claimed: string[], allowed: string[]): boolean {
 // stem이 근거 조문에 있으면 조문이 직접 말한 것이므로 남깁니다.
 const INFERENCE_MARKERS: Array<{ pattern: RegExp; stem: string | null }> = [
   { pattern: /포함(됩니다|된다|돼요|돼|되어|되며|되고|되는)/, stem: "포함" },
-  { pattern: /해당(합니다|한다|해요|됩니다|된다|돼요)/, stem: "해당" },
   { pattern: /간주/, stem: "간주" },
-  { pattern: /(으로|로)\s*(봅니다|본다|봐요|볼\s*수\s*있)/, stem: null },
+  // 근로기준법은 "~로 본다"를 직접 씁니다(제24·27·50·60·61조). 조문에 있으면 남깁니다.
+  { pattern: /(으로|로)\s*(봅니다|본다|봐요|볼\s*수\s*있)/, stem: "로본다" },
   { pattern: /일반적으로|통상적으로|보통은|대부분의?\s/, stem: null },
   { pattern: /(의미|뜻)(합니다|한다|해요)/, stem: null },
 ];
@@ -74,5 +74,6 @@ export function dropUnsupportedSentences(answer: string, evidence: string): { te
     if (unsupported) dropped.push(sentence);
     else kept.push(sentence);
   }
-  return { text: kept.join(" "), dropped };
+  // 지운 문장이 없으면 원래 줄바꿈·목록 모양을 그대로 둡니다.
+  return { text: dropped.length === 0 ? answer : kept.join(" "), dropped };
 }

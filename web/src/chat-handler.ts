@@ -101,6 +101,8 @@ export async function askQuestion(env: Env, db: AxClient, userId: string, questi
           detail = `답변 모델 ${answerModel} · ${searchLabel}`;
         } else if (stage?.kind === "discard") {
           detail = "모델 답이 조문과 맞지 않아 조문만 보여 줍니다";
+          // 요약 실패 안내에 남길 조문은 모델이 고른 조문을 앞세웁니다(검색 1순위가 틀린 경우 대비).
+          citations = orderCitations(draft.citations, stage.articles);
         } else if (stage?.kind === "model") {
           answer = stage.text;
           modelAnswered = true;

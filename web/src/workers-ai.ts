@@ -90,13 +90,13 @@ export async function answerWithWorkersAi(
     if (!rawText || articles.length === 0) {
       return { kind: "reject", text: "", articles: [], elapsedMs };
     }
+    if (!articlesAllowed(articles, allowedArticles)) {
+      return { kind: "reject", text: "", articles, elapsedMs };
+    }
     // 조문에 없는 해석 문장(예: "점심시간은 이 휴게시간에 포함됩니다")은 답에서 뺍니다. 다 빠지면 조문 안내로 넘깁니다.
     const text = dropUnsupportedSentences(rawText, evidence).text;
     if (!text) {
       return { kind: "discard", text: "", articles, elapsedMs };
-    }
-    if (!articlesAllowed(articles, allowedArticles)) {
-      return { kind: "reject", text: "", articles, elapsedMs };
     }
     if (containsHangulQuantity(text) || !answerIsGrounded(text, evidence)) {
       return { kind: "discard", text: "", articles, elapsedMs };
