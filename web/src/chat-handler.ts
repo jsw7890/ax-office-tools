@@ -16,6 +16,12 @@ function buildEvidence(citations: Array<{ articleNo: string; heading: string; co
     .slice(0, 3000);
 }
 
+// 모델 요약이 없을 때(근거 검사 탈락·모델 오류·한도) 조문 원문을 통째로 보여 주지 않고 한 줄 안내와 대표 조문 하나만 남깁니다
+// (12-18 회귀 R4·R9: 요약 대신 조문 발췌 덤프 + 무관 인용이 노출됨).
+export function fallbackAnswer(citation: { articleNo: string; heading: string }): string {
+  return `요약을 만들지 못했어요. 관련 조문: ${citation.articleNo}(${citation.heading}). 아래 근거에서 원문을 확인해 주세요.`;
+}
+
 function orderCitations<T extends { articleNo: string }>(citations: T[], articles: string[]): T[] {
   const wanted = articles.map(normalizeArticleNo);
   const ordered = wanted
@@ -65,6 +71,7 @@ export async function askQuestion(env: Env, db: AxClient, userId: string, questi
     let suggestHelpdesk = draft.suggestHelpdesk;
     let detail = `${searchLabel}으로 답했습니다.`;
     let outOfScope = draft.citations.length === 0;
+    let modelAnswered = false;
 
     const missingTerm = draft.citations.length > 0 ? uncoveredTopicTerm(question, draft.citations) : null;
     if (missingTerm) {
@@ -94,8 +101,11 @@ export async function askQuestion(env: Env, db: AxClient, userId: string, questi
           detail = `답변 모델 ${answerModel} · ${searchLabel}`;
         } else if (stage?.kind === "discard") {
           detail = "모델 답이 조문과 맞지 않아 조문만 보여 줍니다";
+          // 요약 실패 안내에 남길 조문은 모델이 고른 조문을 앞세웁니다(검색 1순위가 틀린 경우 대비).
+          citations = orderCitations(draft.citations, stage.articles);
         } else if (stage?.kind === "model") {
           answer = stage.text;
+          modelAnswered = true;
           // 모델이 실제로 쓴 조문만 근거로 보여 줍니다(무관 조문 노이즈 제거).
           const used = new Set(stage.articles.map(normalizeArticleNo));
           const ordered = orderCitations(draft.citations, stage.articles);
@@ -108,6 +118,11 @@ export async function askQuestion(env: Env, db: AxClient, userId: string, questi
           detail = "Workers AI 무료 한도에 가까워요. 잠시 후 다시 시도하거나 조문 검색 결과만 참고해 주세요.";
         }
       }
+    }
+
+    if (!outOfScope && !modelAnswered && citations.length > 0) {
+      citations = citations.slice(0, 1);
+      answer = fallbackAnswer(citations[0]);
     }
 
     const citedIds = citations.map((c) => c.chunkId);

@@ -2,6 +2,7 @@ import {
   NOT_FOUND_ANSWER,
   OFF_TOPIC_ANSWER,
   answerFromChunks,
+  expandColloquial,
   rankKeywordHits,
   type DraftAnswer,
   type ProvidedChunk,
@@ -23,7 +24,8 @@ function rejectHybrid(question: string): DraftAnswer {
 }
 
 function filterMinorArticles(question: string, chunks: ProvidedChunk[]): ProvidedChunk[] {
-  const normalized = question.replace(/\s+/g, " ").trim();
+  // "아기 낳으면"처럼 일상어로 물어도 출산 조문(제74조)을 근거에서 빼지 않도록 조문 용어를 덧붙여 판단합니다.
+  const normalized = expandColloquial(question).replace(/\s+/g, " ").trim();
   const asksAboutMinors = /연소|미성년|18세|15세|고등|청소년/.test(normalized);
   const asksAboutPregnancy = /임신|임산부|출산|산전|산후|태아|유산|사산|모성|여성/.test(normalized);
   return chunks.filter((chunk) => {
