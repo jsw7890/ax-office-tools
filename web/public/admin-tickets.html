@@ -1,4 +1,16 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>IT helpdesk 현황</title><link rel="stylesheet" href="/app.css"/></head><body><div id="root"></div><script src="/app.js"></script><script>
-(async()=>{const p=await ax.me();if(!p||p.role!=='admin')return location.href='/login.html';document.getElementById('root').innerHTML=`${ax.header(p)}<main class="wrap"><h1>IT helpdesk 현황</h1><div id="list" class="card"></div></main>`;const t=await ax.api('/api/tickets');document.getElementById('list').innerHTML=t.map(x=>`<p>${ax.esc(x.title)} · <span class="chip ${x.status==='done'?'done':''}">${ax.statusLabel(x.status)}</span> <button data-id="${x.id}" data-s="in_progress">처리중</button> <button data-id="${x.id}" data-s="done">완료</button></p>`).join('');document.querySelectorAll('button[data-id]').forEach(b=>b.onclick=async()=>{await ax.api(`/api/tickets/${b.dataset.id}`,{method:'PATCH',body:JSON.stringify({status:b.dataset.s})});location.reload();});})();
+(async()=>{
+  const p=await ax.me();if(!p||p.role!=='admin')return location.href='/login.html';
+  document.getElementById('root').innerHTML=`${ax.header(p)}<main class="wrap"><h1>IT helpdesk 현황</h1><p class="note">상태는 접수 → 처리중 → 완료 순서로만 바꿀 수 있습니다.</p><p class="error" id="err" role="alert"></p><div id="list" class="card"></div></main>`;
+  const t=await ax.api('/api/tickets');
+  const btn=(x,s,label)=>{const why=ax.transitionBlockReason(x.status,s);return `<button data-id="${ax.esc(x.id)}" data-s="${s}" ${why?`disabled title="${ax.esc(why)}" aria-label="${label} (${ax.esc(why)})"`:''}>${label}</button>`;};
+  document.getElementById('list').innerHTML=t.map(x=>`<p><a href="/helpdesk/${encodeURIComponent(x.id)}">${ax.esc(x.title)}</a> · <span class="chip ${x.status==='done'?'done':''}">${ax.statusLabel(x.status)}</span> ${btn(x,'in_progress','처리중')} ${btn(x,'done','완료')}</p>`).join('')||'문의 없음';
+  const err=document.getElementById('err');
+  document.querySelectorAll('button[data-id]').forEach(b=>b.onclick=async()=>{
+    err.textContent='';b.disabled=true;
+    try{await ax.api(`/api/tickets/${b.dataset.id}`,{method:'PATCH',body:JSON.stringify({status:b.dataset.s})});location.reload();}
+    catch(e){b.disabled=false;err.textContent=e.message||'상태를 바꾸지 못했습니다.';}
+  });
+})();
 </script></body></html>

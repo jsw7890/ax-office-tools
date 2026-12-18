@@ -13,14 +13,27 @@
     async function main() {
       const profile = await ax.me();
       if (!profile) return (location.href = "/login.html");
-      document.getElementById("root").innerHTML = `${ax.header(profile)}<main class="wrap"><h1>규정 챗봇</h1><p class="note">공개 자료 기반 샘플이며 실제 회사 규정이 아닙니다. 법률 자문이 아닌 참고용입니다. 고객·개인정보는 입력하지 마세요.</p><p class="note" id="status"></p><textarea id="q" rows="4" style="width:100%"></textarea><button id="send">질문하기</button><div class="card" id="answer"></div></main>`;
+      document.getElementById("root").innerHTML = `${ax.header(profile)}<main class="wrap"><h1>규정 챗봇</h1><p class="note">공개 자료 기반 샘플이며 실제 회사 규정이 아닙니다. 법률 자문이 아닌 참고용입니다. 고객·개인정보는 입력하지 마세요.</p><p class="note" id="status"></p><textarea id="q" rows="4" style="width:100%" aria-label="질문"></textarea><button id="send">질문하기</button><div class="card" id="answer" aria-live="polite"></div></main>`;
       const status = await ax.api("/api/chat/status");
       document.getElementById("status").textContent = `${status.detail}`;
-      document.getElementById("send").onclick = async () => {
+      const qBox = document.getElementById("q");
+      const sendBtn = document.getElementById("send");
+      const answerBox = document.getElementById("answer");
+      let busy = false;
+      // 전송 즉시 입력창을 비우고 버튼을 잠가 중복 전송을 막습니다. 25초 안에 답이 없으면 다시 시도 버튼을 띄웁니다.
+      async function ask(question) {
+        if (busy || !question.trim()) return;
+        busy = true;
+        sendBtn.disabled = true;
+        sendBtn.textContent = "답변 생성 중…";
+        qBox.value = "";
+        answerBox.innerHTML = `<p class="note">“${ax.esc(question)}”에 대한 답변을 만들고 있어요. 보통 10~20초 걸립니다.</p>`;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 25000);
         try {
-          const out = await ax.api("/api/chat", { method: "POST", body: JSON.stringify({ question: document.getElementById("q").value }) });
-          const cites = /^규정에서 확인되지 않습니다/.test(out.answer || '') ? '' : (out.citations || []).map(c => `<div class="cite"><b>${ax.esc(c.docTitle)} ${ax.esc(c.articleNo)}${c.heading ? ' (' + ax.esc(c.heading) + ')' : ''}</b>${c.excerpt ? '<span>' + ax.esc(String(c.excerpt).slice(0, 160)) + (String(c.excerpt).length > 160 ? '…' : '') + '</span>' : ''}<small>${c.baseDate ? '기준일 ' + ax.esc(c.baseDate) + ' · ' : ''}${c.sourceUrl ? '<a href="' + ax.esc(c.sourceUrl) + '" target="_blank" rel="noopener">원문 보기</a>' : ''}</small></div>`).join("");
-          document.getElementById("answer").innerHTML = `<p style="white-space:pre-wrap">${ax.esc(out.answer)}</p>${cites ? '<h3>근거 문서·조문</h3><div class="cite-list">' + cites + '</div>' : ''}${(out.pendingActions||[]).map(p => `<p>${ax.esc(p.summary)}</p><button data-p='${ax.esc(JSON.stringify(p.payload))}' class="confirm">확인</button> <span class="error"></span>`).join("")}`;
+          const out = await ax.api("/api/chat", { method: "POST", body: JSON.stringify({ question }), signal: ctrl.signal });
+          const cites = (out.outOfScope || /^규정에서 확인되지 않습니다|^규정 질문만/.test(out.answer || '')) ? '' : (out.citations || []).map(c => `<div class="cite"><b>${ax.esc(c.docTitle)} ${ax.esc(c.articleNo)}${c.heading ? ' (' + ax.esc(c.heading) + ')' : ''}</b>${c.excerpt ? '<span>' + ax.esc(String(c.excerpt).slice(0, 160)) + (String(c.excerpt).length > 160 ? '…' : '') + '</span>' : ''}<small>${c.baseDate ? '기준일 ' + ax.esc(c.baseDate) + ' · ' : ''}${c.sourceUrl ? '<a href="' + ax.esc(c.sourceUrl) + '" target="_blank" rel="noopener">원문 보기</a>' : ''}</small></div>`).join("");
+          answerBox.innerHTML = `<p style="white-space:pre-wrap">${ax.esc(out.answer)}</p>${cites ? '<h3>근거 문서·조문</h3><div class="cite-list">' + cites + '</div>' : ''}${(out.pendingActions||[]).map(p => `<p>${ax.esc(p.summary)}</p><button data-p='${ax.esc(JSON.stringify(p.payload))}' class="confirm">확인</button> <span class="error"></span>`).join("")}`;
           document.querySelectorAll(".confirm").forEach(btn => btn.onclick = async () => {
             btn.disabled = true;
             const msg = btn.nextElementSibling;
@@ -35,9 +48,17 @@
             }
           });
         } catch (e) {
-          document.getElementById("answer").innerHTML = `<p class="error">${e.message}</p>`;
+          const timedOut = e && e.name === "AbortError";
+          answerBox.innerHTML = `<p class="error">${ax.esc(timedOut ? "답변이 늦어지고 있어요. 잠시 후 다시 시도해 주세요." : (e.message || "답변을 받지 못했습니다."))}</p><button id="retry" class="secondary">다시 시도</button>`;
+          document.getElementById("retry").onclick = () => ask(question);
+        } finally {
+          clearTimeout(timer);
+          busy = false;
+          sendBtn.disabled = false;
+          sendBtn.textContent = "질문하기";
         }
-      };
+      }
+      sendBtn.onclick = () => ask(qBox.value);
     }
     main();
   </script>

@@ -23,6 +23,16 @@ function nav(profile) {
 
 const STATUS_LABEL = { received: "접수", in_progress: "처리중", done: "완료" };
 const statusLabel = (s) => STATUS_LABEL[s] || s;
+const CATEGORY_LABEL = { pc: "PC", account: "계정", printer_network: "프린터·네트워크", etc: "기타" };
+const categoryLabel = (c) => CATEGORY_LABEL[c] || c;
+// 상태는 접수 → 처리중 → 완료 순서로만 바꿀 수 있습니다(서버 규칙과 같음).
+const NEXT_STATUS = { received: "in_progress", in_progress: "done" };
+function transitionBlockReason(current, target) {
+  if (current === target) return `이미 ${statusLabel(current)} 상태입니다.`;
+  if (current === "done") return "완료된 문의는 되돌릴 수 없습니다.";
+  if (NEXT_STATUS[current] !== target) return "처리중을 거쳐야 완료할 수 있습니다.";
+  return "";
+}
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function header(profile) {
@@ -39,4 +49,4 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-window.ax = { api, me, header, statusLabel, esc };
+window.ax = { api, me, header, statusLabel, categoryLabel, transitionBlockReason, esc };
