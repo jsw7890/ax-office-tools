@@ -282,6 +282,12 @@ app.post("/api/admin/embed-regulations", async (c) => {
   }
 });
 
+// IT 문의 상세: /helpdesk/:id 는 정적 ticket.html 을 돌려주고, 화면이 주소의 id로 /api/tickets/:id 를 읽습니다.
+app.get("/helpdesk/:id", async (c) => {
+  const page = await c.env.ASSETS.fetch(new Request(new URL("/ticket", c.req.url)));
+  return new Response(page.body, { status: page.status, headers: page.headers });
+});
+
 app.all("*", async (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default app;

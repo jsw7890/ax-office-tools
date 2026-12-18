@@ -12,7 +12,7 @@ export const DEFAULT_ANSWER_CANDIDATES = [
 
 const ANSWER_TIMEOUT_MS = 30_000;
 const ANSWER_SYSTEM =
-  '너는 사내 규정 안내 도우미다. 아래 근거 조문만 보고 판단한다. 반드시 키 answerable, articles, answer만 있는 JSON 한 개만 출력한다. 질문의 답이 조문에 있으면 "answerable":true 와 쉬운 한국어 2~4문장 "answer", 쓴 조문 번호만 "articles"에 넣는다. 근거 조문에 답이 없으면 "answerable":false 이고 "answer"는 "" 이다. 조문에 없는 숫자·예외·조항을 만들지 않는다.';
+  '너는 사내 규정 안내 도우미다. 아래 근거 조문만 보고 판단한다. 반드시 키 answerable, articles, answer만 있는 JSON 한 개만 출력한다. 질문의 답이 조문에 있으면 "answerable":true 와 쉬운 한국어 2~4문장 "answer", 쓴 조문 번호만 "articles"에 넣는다. 근거 조문에 답이 없으면 "answerable":false 이고 "answer"는 "" 이다. 조문에 없는 숫자·예외·조항을 만들지 않는다. 질문이 묻는 대상(예: 비용·금액·절차·서류)이 근거 조문에 직접 나오지 않으면, 비슷한 단어가 있어도 다른 주제의 조문으로 답하지 말고 "answerable":false 로 둔다.';
 
 export type AnswerStageResult = {
   kind: "model" | "reject" | "discard";
@@ -59,7 +59,8 @@ export async function answerWithWorkersAi(
           content: `질문: ${question}\n\n근거 조문:\n${evidence}\n\nJSON만 출력하세요.`,
         },
       ],
-      temperature: 0.2,
+      // 같은 질문에 같은 답을 내도록 무작위성을 끕니다(12-14·12-18 점검 P0: 같은 질문 답이 갈림).
+      temperature: 0,
       max_tokens: 512,
     });
     const raw =

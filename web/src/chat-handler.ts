@@ -3,7 +3,7 @@ import { normalizeArticleNo } from "../../shared/chat/grounding.ts";
 import { requiredText } from "../../shared/chat/validate.ts";
 import { mapDbError } from "../../shared/lib/errors.ts";
 import { handleOfficeQuestion } from "./office.ts";
-import { hybridSearch } from "./search.ts";
+import { hybridSearch, uncoveredTopicTerm } from "./search.ts";
 import { listChunks, getProfile } from "./services/data.ts";
 import type { AxClient } from "./supabase.ts";
 import { answerWithWorkersAi, embedQuestion } from "./workers-ai.ts";
@@ -64,8 +64,17 @@ export async function askQuestion(env: Env, db: AxClient, userId: string, questi
     let citations = draft.citations;
     let suggestHelpdesk = draft.suggestHelpdesk;
     let detail = `${searchLabel}으로 답했습니다.`;
+    let outOfScope = draft.citations.length === 0;
 
-    if (draft.citations.length > 0) {
+    const missingTerm = draft.citations.length > 0 ? uncoveredTopicTerm(question, draft.citations) : null;
+    if (missingTerm) {
+      // 규정에 없는 주제(예: 출장비)는 모델에 넘기지 않고 같은 거절 답을 냅니다 → 같은 질문 같은 결과.
+      answer = NOT_FOUND_ANSWER;
+      citations = [];
+      suggestHelpdesk = true;
+      outOfScope = true;
+      detail = `규정에 없는 주제(${missingTerm})라 답하지 않았습니다 · ${searchLabel}`;
+    } else if (draft.citations.length > 0) {
       try {
         const evidence = buildEvidence(
           draft.citations.map((c) => ({
@@ -79,13 +88,19 @@ export async function askQuestion(env: Env, db: AxClient, userId: string, questi
         const stage = await answerWithWorkersAi(env, answerModel, question, evidence, allowed);
         if (stage?.kind === "reject") {
           answer = NOT_FOUND_ANSWER;
+          citations = [];
           suggestHelpdesk = true;
+          outOfScope = true;
           detail = `답변 모델 ${answerModel} · ${searchLabel}`;
         } else if (stage?.kind === "discard") {
           detail = "모델 답이 조문과 맞지 않아 조문만 보여 줍니다";
         } else if (stage?.kind === "model") {
           answer = stage.text;
-          citations = orderCitations(draft.citations, stage.articles);
+          // 모델이 실제로 쓴 조문만 근거로 보여 줍니다(무관 조문 노이즈 제거).
+          const used = new Set(stage.articles.map(normalizeArticleNo));
+          const ordered = orderCitations(draft.citations, stage.articles);
+          const usedOnly = ordered.filter((c) => used.has(normalizeArticleNo(c.articleNo)));
+          citations = usedOnly.length > 0 ? usedOnly : ordered;
           detail = `답변 모델 ${answerModel} · ${searchLabel}`;
         }
       } catch (error) {
@@ -109,6 +124,7 @@ export async function askQuestion(env: Env, db: AxClient, userId: string, questi
       answer,
       citations,
       suggestHelpdesk,
+      outOfScope,
       pendingActions: [],
       llm: {
         available: true,

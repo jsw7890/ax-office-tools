@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>문의 상세</title><link rel="stylesheet" href="/app.css"/></head><body><div id="root"></div><script src="/app.js"></script><script>
+(async()=>{
+  const p=await ax.me();if(!p)return location.href='/login.html';
+  const fromPath=(location.pathname.match(/^\/helpdesk\/([^/]+)\/?$/)||[])[1];
+  const id=decodeURIComponent(fromPath||new URLSearchParams(location.search).get('id')||'');
+  const root=document.getElementById('root');
+  const shell=(body)=>{root.innerHTML=`${ax.header(p)}<main class="wrap"><p><a href="${p.role==='admin'?'/admin-tickets':'/helpdesk'}">← 목록으로</a></p>${body}</main>`;};
+  let data;
+  try{data=await ax.api(`/api/tickets/${encodeURIComponent(id)}`);}
+  catch(e){shell(`<h1>문의 상세</h1><div class="card"><p class="error">${ax.esc(e.message||'문의를 불러오지 못했습니다.')}</p></div>`);return;}
+  const t=data.ticket;
+  const btn=(s,label)=>{const why=ax.transitionBlockReason(t.status,s);return `<button data-s="${s}" ${why?`disabled title="${ax.esc(why)}"`:''}>${label}</button>`;};
+  const admin=p.role==='admin'?`<div class="card"><h2>상태 변경</h2><p class="note">접수 → 처리중 → 완료 순서로만 바꿀 수 있습니다.</p>${btn('in_progress','처리중')} ${btn('done','완료')}<p class="error" id="serr" role="alert"></p></div>`:'';
+  const comments=(data.comments||[]).map(c=>`<p><b>${ax.esc(c.authorName||'')}</b><br><span style="white-space:pre-wrap">${ax.esc(c.body)}</span></p>`).join('')||'<p class="note">아직 코멘트가 없습니다.</p>';
+  shell(`<h1>${ax.esc(t.title)}</h1>
+  <div class="card"><table class="tbl"><tbody>
+  <tr><th>상태</th><td><span class="chip ${t.status==='done'?'done':''}">${ax.statusLabel(t.status)}</span></td></tr>
+  <tr><th>분류</th><td>${ax.esc(ax.categoryLabel(t.category))}</td></tr>
+  <tr><th>긴급도</th><td>${t.urgency==='urgent'?'긴급':'보통'}</td></tr>
+  <tr><th>요청자</th><td>${ax.esc(t.requesterName||'-')}</td></tr>
+  <tr><th>접수일</th><td>${ax.esc(new Date(t.createdAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}))}</td></tr>
+  </tbody></table><h2>증상</h2><p style="white-space:pre-wrap">${ax.esc(t.description)}</p></div>
+  ${admin}
+  <div class="card"><h2>처리 코멘트</h2>${comments}<textarea id="cbody" rows="3" style="width:100%" placeholder="코멘트를 적어 주세요"></textarea><button id="csend">코멘트 등록</button><p class="error" id="cerr" role="alert"></p></div>`);
+  document.querySelectorAll('button[data-s]').forEach(b=>b.onclick=async()=>{
+    const e1=document.getElementById('serr');e1.textContent='';b.disabled=true;
+    try{await ax.api(`/api/tickets/${encodeURIComponent(t.id)}`,{method:'PATCH',body:JSON.stringify({status:b.dataset.s})});location.reload();}
+    catch(e){b.disabled=false;e1.textContent=e.message||'상태를 바꾸지 못했습니다.';}
+  });
+  document.getElementById('csend').onclick=async()=>{
+    const b=document.getElementById('csend'),e2=document.getElementById('cerr'),box=document.getElementById('cbody');
+    e2.textContent='';b.disabled=true;
+    try{await ax.api(`/api/tickets/${encodeURIComponent(t.id)}/comments`,{method:'POST',body:JSON.stringify({body:box.value})});location.reload();}
+    catch(e){b.disabled=false;e2.textContent=e.message||'코멘트를 등록하지 못했습니다.';}
+  };
+})();
+</script></body></html>

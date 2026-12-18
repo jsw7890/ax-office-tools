@@ -9,6 +9,7 @@ import {
 import type { AxClient } from "./supabase.ts";
 
 export const SIMILARITY_THRESHOLD = 0.45;
+export { filterMinorArticles };
 
 const OFF_TOPIC =
   /날씨|맛집|점심\s*메뉴|농담|스포츠|영화|게임|주식|코인|연예|번역해|코드\s*짜|노래|운세/;
@@ -22,11 +23,33 @@ function rejectHybrid(question: string): DraftAnswer {
 }
 
 function filterMinorArticles(question: string, chunks: ProvidedChunk[]): ProvidedChunk[] {
-  const asksAboutMinors = /연소|미성년|18세|15세|고등|청소년/.test(question.replace(/\s+/g, " ").trim());
+  const normalized = question.replace(/\s+/g, " ").trim();
+  const asksAboutMinors = /연소|미성년|18세|15세|고등|청소년/.test(normalized);
+  const asksAboutPregnancy = /임신|임산부|출산|산전|산후|태아|유산|사산|모성|여성/.test(normalized);
   return chunks.filter((chunk) => {
     const minorOnly = /15세 이상 18세 미만/.test(chunk.content) || chunk.articleNo === "제69조";
-    return !(minorOnly && !asksAboutMinors);
+    if (minorOnly && !asksAboutMinors) return false;
+    // 임산부 보호 조문(제74조 등)은 임신·출산을 묻지 않으면 근거에서 뺍니다(연차 질문에 제74조가 붙던 노이즈).
+    const pregnancyOnly = /임산부|임신/.test(chunk.heading);
+    if (pregnancyOnly && !asksAboutPregnancy) return false;
+    return true;
   });
+}
+
+// 근로기준법에 없는 비용·경비 주제. 질문에 이 말이 있는데 근거 조문 어디에도 같은 말이 없으면
+// 비슷한 단어(예: 출장 → 제58조 근로시간)로 엉뚱하게 답하지 않고 "규정에서 확인되지 않습니다"로 거절합니다.
+const UNCOVERED_TOPIC_TERMS = [
+  "출장비", "여비", "교통비", "숙박비", "식비", "식대", "경비", "법인카드", "영수증", "경조사", "경조금",
+  "복리후생", "비품", "주차", "명함", "회식", "출장 정산", "비용 정산", "경비 정산",
+];
+
+export function uncoveredTopicTerm(question: string, chunks: Array<{ content?: string; excerpt?: string; heading?: string }>): string | null {
+  const q = question.replace(/\s+/g, " ");
+  const evidence = chunks.map((c) => `${c.heading ?? ""} ${c.content ?? c.excerpt ?? ""}`).join(" ");
+  for (const term of UNCOVERED_TOPIC_TERMS) {
+    if (q.includes(term) && !evidence.includes(term)) return term;
+  }
+  return null;
 }
 
 function draftFromChunks(question: string, picked: ProvidedChunk[]): DraftAnswer {

@@ -74,3 +74,49 @@ test("formatPgVector and splitParts", () => {
   assert.equal(splitParts("short").length, 1);
   assert.ok(splitParts("a".repeat(800)).length >= 1);
 });
+test("P0-3: out-of-scope expense topic is rejected when evidence lacks the term", async () => {
+  const { uncoveredTopicTerm } = await import("../web/src/search.ts");
+  const art58 = { heading: "근로시간 계산의 특례", content: "근로자가 출장이나 그 밖의 사유로 근로시간의 전부 또는 일부를 사업장 밖에서 근로하여" };
+  assert.equal(uncoveredTopicTerm("출장비 정산은 어떻게 하나요?", [art58]), "출장비");
+  assert.equal(uncoveredTopicTerm("출장 중 근로시간은 어떻게 계산하나요?", [art58]), null);
+  assert.equal(uncoveredTopicTerm("연차유급휴가는 며칠 부여되나요?", [{ heading: "연차 유급휴가", content: "15일의 유급휴가를 주어야 한다." }]), null);
+});
+
+test("P0-3: pregnancy-only articles are dropped unless the question asks about pregnancy", async () => {
+  const { filterMinorArticles } = await import("../web/src/search.ts");
+  const base = { title: "근로기준법", baseDate: "2026-10-08", sourceUrl: "" };
+  const chunks = [
+    { ...base, id: "60", articleNo: "제60조", heading: "연차 유급휴가", content: "15일의 유급휴가" },
+    { ...base, id: "74", articleNo: "제74조", heading: "임산부의 보호", content: "임신 중의 여성에게 출산 전과 출산 후를 통하여 90일의 출산전후휴가" },
+  ];
+  assert.deepEqual(filterMinorArticles("연차유급휴가는 며칠 부여되나요?", chunks).map((c) => c.id), ["60"]);
+  assert.deepEqual(filterMinorArticles("출산휴가는 며칠인가요?", chunks).map((c) => c.id), ["60", "74"]);
+});
+
+test("P0-3: answer model runs with temperature 0", () => {
+  const src = readFileSync("web/src/workers-ai.ts", "utf8");
+  assert.match(src, /temperature:\s*0,/);
+});
+
+test("P0-1: helpdesk list links to /helpdesk/:id and the worker serves it", () => {
+  const list = readFileSync("web/public/helpdesk.html", "utf8");
+  assert.doesNotMatch(list, /ticket\.html/);
+  assert.match(list, /href="\/helpdesk\/\$\{/);
+  assert.match(readFileSync("web/src/index.ts", "utf8"), /app\.get\("\/helpdesk\/:id"/);
+  assert.match(readFileSync("web/public/ticket.html", "utf8"), /\/api\/tickets\//);
+});
+
+test("P0-2: admin status buttons respect received → in_progress → done and show server errors", async () => {
+  const src = readFileSync("web/public/app.js", "utf8");
+  const sandbox: Record<string, unknown> = { document: { addEventListener() {} }, fetch() {} };
+  sandbox.window = sandbox;
+  new Function("window", "document", "fetch", src)(sandbox, sandbox.document, sandbox.fetch);
+  const ax = (sandbox as { ax: { transitionBlockReason(a: string, b: string): string } }).ax;
+  assert.notEqual(ax.transitionBlockReason("received", "done"), "");
+  assert.equal(ax.transitionBlockReason("received", "in_progress"), "");
+  assert.equal(ax.transitionBlockReason("in_progress", "done"), "");
+  assert.notEqual(ax.transitionBlockReason("done", "in_progress"), "");
+  const admin = readFileSync("web/public/admin-tickets.html", "utf8");
+  assert.match(admin, /catch\(e\)/);
+  assert.match(admin, /disabled title=/);
+});
