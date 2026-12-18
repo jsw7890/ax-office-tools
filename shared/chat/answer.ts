@@ -45,6 +45,23 @@ const OFF_TOPIC =
 const REGULATION_CUE =
   /규정|근로|휴가|연차|임금|급여|월급|봉급|수당|해고|퇴직|휴게|휴일|계약|취업|연장|야간|주휴|징계|출산|산전|산후|휴직|육아|조항|법률|취업규칙|수습|징계|감봉|정직/;
 
+// 직원이 실제로 쓰는 일상어 → 조문 용어(12-18 회귀 R11: "아기 낳으면"이 출산 조문을 못 찾고 거절됨).
+// 질문에 일상어가 있을 때만 조문 용어를 덧붙여 검색합니다. "출산휴가"처럼 이미 조문 용어를 쓴 질문은 그대로 둡니다.
+const COLLOQUIAL_TERMS: Array<{ pattern: RegExp; terms: string; gloss: string }> = [
+  { pattern: /낳(으|아|고|는|을|기|았|은)|태어나|분만|산모/, terms: "출산 출산전후휴가 임산부", gloss: "출산(출산전후휴가)" },
+];
+
+/** 질문에 들어 있는 일상어의 조문 용어 풀이. 없으면 빈 배열. */
+export function colloquialGlosses(question: string): string[] {
+  return COLLOQUIAL_TERMS.filter((item) => item.pattern.test(question)).map((item) => item.gloss);
+}
+
+/** 일상어가 있으면 조문 용어를 덧붙인 검색용 질문을 돌려줍니다. */
+export function expandColloquial(question: string): string {
+  const extra = COLLOQUIAL_TERMS.filter((item) => item.pattern.test(question)).map((item) => item.terms);
+  return extra.length > 0 ? `${question} ${extra.join(" ")}` : question;
+}
+
 function stem(token: string): string {
   return token.replace(/(으로는|에서|에게|부터|까지|이나|이나요|은|는|이|가|을|를|의|과|와|도|로|에|만)$/u, "");
 }
@@ -80,7 +97,7 @@ function excerpt(content: string): string {
 export type KeywordHit = { id: string; articleNo: string; score: number; chunk: ProvidedChunk };
 
 function scoreChunks(question: string, chunks: ProvidedChunk[]) {
-  const normalized = question.replace(/\s+/g, " ").trim();
+  const normalized = expandColloquial(question).replace(/\s+/g, " ").trim();
   const questionTokens = new Set(tokensOf(normalized));
   const documents = chunks.map((chunk) => ({
     chunk,
